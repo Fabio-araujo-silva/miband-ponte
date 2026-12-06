@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huami.Huami2021ChunkedDecoder;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huami.Huami2021ChunkedEncoder;
 import nodomain.freeyourgadget.gadgetbridge.util.ECDH_B163;
 
 /**
@@ -18,6 +20,7 @@ public class GerarVetores {
         final Path destino = Path.of(args.length > 0 ? args[0] : "tests/vetores");
         Files.createDirectories(destino);
         gravar(destino.resolve("ecdh.json"), vetoresEcdh());
+        gravar(destino.resolve("chunks.json"), vetoresChunks());
     }
 
     // ------------------------------------------------------------------ ECDH B-163
@@ -49,6 +52,66 @@ public class GerarVetores {
         return lista(casos);
     }
 
+    // ------------------------------------------------------------------ pedaços (chunked 2021)
+
+    /**
+     * Cenários: um Encoder por cenário, vários envios seguidos (handle e sequência avançam).
+     * Para cada envio grava os pedaços do Encoder original e o que o Decoder original
+     * remonta a partir deles.
+     */
+    static String vetoresChunks() {
+        final Random rnd = new Random(2021);
+        final int[] mtus = {23, 23, 247, 100};
+        final List<String> cenarios = new ArrayList<>();
+        for (int c = 0; c < mtus.length; c++) {
+            final int mtu = mtus[c];
+            final byte[] chave = new byte[16];
+            rnd.nextBytes(chave);
+            final int seqInicial = rnd.nextInt();
+            final Huami2021ChunkedEncoder enc = new Huami2021ChunkedEncoder(mtu);
+            enc.setEncryptionParameters(seqInicial, chave);
+
+            final List<String> envios = new ArrayList<>();
+            final int[] tamanhos = {1, 9, 16, 17, 52, 200, 600, 0};
+            for (int e = 0; e < tamanhos.length; e++) {
+                final byte[] dados = new byte[tamanhos[e]];
+                rnd.nextBytes(dados);
+                final boolean cripto = (e + c) % 2 == 1;
+                final short endpoint = (short) (e % 3 == 0 ? 0x00a0 : (e % 3 == 1 ? 0x0082 : 0x1234));
+
+                final List<byte[]> pedacos = new ArrayList<>();
+                enc.write(pedacos::add, endpoint, dados, true, cripto);
+
+                final Object[] recebido = new Object[3];
+                final Huami2021ChunkedDecoder dec = new Huami2021ChunkedDecoder(
+                        (type, payload) -> {
+                            recebido[0] = type & 0xffff;
+                            recebido[1] = payload;
+                        }, true);
+                dec.setEncryptionParameters(chave);
+                boolean pedeAck = false;
+                for (byte[] p : pedacos) pedeAck = dec.decode(p);
+
+                final List<String> hexPedacos = new ArrayList<>();
+                for (byte[] p : pedacos) hexPedacos.add('"' + hex(p) + '"');
+                envios.add(obj(
+                        "endpoint", endpoint & 0xffff,
+                        "dados", hex(dados),
+                        "criptografar", cripto,
+                        "pedacos", new Cru("[" + String.join(", ", hexPedacos) + "]"),
+                        "decodificado_endpoint", recebido[0],
+                        "decodificado_dados", hex((byte[]) recebido[1]),
+                        "ultimo_pede_ack", pedacos.isEmpty() ? null : pedeAck));
+            }
+            cenarios.add(obj(
+                    "mtu", mtu,
+                    "chave_sessao", hex(chave),
+                    "seq_inicial", Integer.toUnsignedString(seqInicial),
+                    "envios", new Cru(lista(envios))));
+        }
+        return lista(cenarios);
+    }
+
     // ------------------------------------------------------------------ JSON mínimo
 
     static String hex(byte[] data) {
@@ -56,6 +119,14 @@ public class GerarVetores {
         final StringBuilder sb = new StringBuilder();
         for (byte b : data) sb.append(String.format("%02x", b));
         return sb.toString();
+    }
+
+    /** Trecho que já é JSON (lista, objeto) e deve entrar sem aspas. */
+    record Cru(String json) {
+        @Override
+        public String toString() {
+            return json;
+        }
     }
 
     /** Objeto JSON a partir de pares chave/valor; valores String viram string, null vira null, o resto vai cru. */
