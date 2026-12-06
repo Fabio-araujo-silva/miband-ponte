@@ -1,6 +1,7 @@
 """Divisão em pedaços ("chunked 2021") do protocolo Zepp OS.
 
-Porte de ``Huami2021ChunkedEncoder.java`` do Gadgetbridge (AGPL-3.0).
+Porte de ``Huami2021ChunkedEncoder.java`` e ``Huami2021ChunkedDecoder.java``
+do Gadgetbridge (AGPL-3.0).
 
 Toda mensagem para um endpoint vira um ou mais pedaços escritos na
 característica ``0x0016``. Na Mi Band 7 (Zepp OS) o cabeçalho é sempre o
@@ -22,7 +23,7 @@ from __future__ import annotations
 
 import struct
 
-from .cripto import aes_ecb_encrypt, crc32
+from .cripto import aes_ecb_decrypt, aes_ecb_encrypt, crc32
 
 FLAG_PRIMEIRO = 0x01
 FLAG_ULTIMO = 0x02
@@ -101,3 +102,74 @@ class Encoder:
             cabecalho = 5
             contador += 1
         return pedacos
+
+
+def ack(handle: int, contador: int) -> bytes:
+    """Confirmação de recebimento, escrita na característica ``0x0017``."""
+    return bytes([0x04, 0x00, handle & 0xFF, 0x01, contador & 0xFF])
+
+
+class Decoder:
+    """Remonta os pedaços que chegam por notificação na característica ``0x0017``.
+
+    ``decodificar`` devolve ``(pede_ack, mensagem)``, em que ``mensagem`` é
+    ``(endpoint, dados)`` quando o último pedaço chega, ou ``None``.
+    Depois de cada pedaço, ``ultimo_handle``/``ultimo_contador`` dizem o que confirmar.
+    """
+
+    def __init__(self, cabecalho_estendido: bool = True):
+        self.cabecalho_estendido = cabecalho_estendido
+        self.chave_sessao: bytes | None = None
+        self.ultimo_handle = 0
+        self.ultimo_contador = 0
+        self.reiniciar()
+
+    def definir_criptografia(self, chave_sessao: bytes) -> None:
+        self.chave_sessao = bytes(chave_sessao)
+
+    def reiniciar(self) -> None:
+        self._handle_atual: int | None = None
+        self._endpoint = 0
+        self._tamanho = 0
+        self._buffer = bytearray()
+
+    def decodificar(self, dados: bytes) -> tuple[bool, tuple[int, bytes] | None]:
+        if not dados or dados[0] != MARCA_PEDACO:
+            return False, None
+        i = 1
+        flags = dados[i]
+        i += 1
+        criptografado = bool(flags & FLAG_CRIPTOGRAFADO)
+        primeiro = bool(flags & FLAG_PRIMEIRO)
+        ultimo = bool(flags & FLAG_ULTIMO)
+        pede_ack = bool(flags & FLAG_PEDE_ACK)
+        if self.cabecalho_estendido:
+            i += 1
+        handle = dados[i]
+        i += 1
+        if self._handle_atual is not None and self._handle_atual != handle:
+            return False, None  # pedaço de outra mensagem: o original ignora
+        self.ultimo_handle = handle
+        self.ultimo_contador = dados[i]
+        i += 1
+
+        if primeiro:
+            self._tamanho, self._endpoint = struct.unpack_from("<IH", dados, i)
+            i += 6
+            self._buffer = bytearray()
+            self._handle_atual = handle
+        self._buffer += dados[i:]
+
+        if not ultimo:
+            return pede_ack, None
+
+        mensagem = bytes(self._buffer)
+        if criptografado:
+            if self.chave_sessao is None:
+                self.reiniciar()
+                return False, None
+            chave_msg = bytes(k ^ handle for k in self.chave_sessao)
+            mensagem = aes_ecb_decrypt(mensagem, chave_msg)[:self._tamanho]
+        endpoint = self._endpoint
+        self.reiniciar()
+        return pede_ack, (endpoint, mensagem)
