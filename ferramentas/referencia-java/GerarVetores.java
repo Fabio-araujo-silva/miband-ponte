@@ -8,6 +8,7 @@ import java.util.Random;
 
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huami.Huami2021ChunkedDecoder;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huami.Huami2021ChunkedEncoder;
+import nodomain.freeyourgadget.gadgetbridge.util.CryptoUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.ECDH_B163;
 
 /**
@@ -21,6 +22,7 @@ public class GerarVetores {
         Files.createDirectories(destino);
         gravar(destino.resolve("ecdh.json"), vetoresEcdh());
         gravar(destino.resolve("chunks.json"), vetoresChunks());
+        gravar(destino.resolve("auth.json"), vetoresAuth());
     }
 
     // ------------------------------------------------------------------ ECDH B-163
@@ -110,6 +112,76 @@ public class GerarVetores {
                     "envios", new Cru(lista(envios))));
         }
         return lista(cenarios);
+    }
+
+    // ------------------------------------------------------------------ autenticação
+
+    /**
+     * InitOperation2021 depende do Android, então aqui vão as MESMAS contas dele
+     * (copiadas de doPerform/handle2021Payload) usando ECDH_B163 e CryptoUtils originais.
+     * A "pulseira" é simulada com um segundo par de chaves.
+     */
+    static String vetoresAuth() throws Exception {
+        final Random rnd = new Random(82);
+        final List<String> casos = new ArrayList<>();
+        while (casos.size() < 6) {
+            final byte[] authKey = new byte[16];
+            final byte[] privPc = new byte[24];
+            final byte[] privPulseira = new byte[24];
+            final byte[] aleatorio = new byte[16];
+            rnd.nextBytes(authKey);
+            rnd.nextBytes(privPc);
+            rnd.nextBytes(privPulseira);
+            rnd.nextBytes(aleatorio);
+            final byte[] publicEC = ECDH_B163.ecdh_generate_public(privPc.clone());
+            final byte[] publicPulseira = ECDH_B163.ecdh_generate_public(privPulseira.clone());
+            if (publicEC == null || publicPulseira == null) continue;
+
+            // doPerform
+            final byte[] sendPubKeyCommand = new byte[48 + 4];
+            sendPubKeyCommand[0] = 0x04;
+            sendPubKeyCommand[1] = 0x02;
+            sendPubKeyCommand[2] = 0x00;
+            sendPubKeyCommand[3] = 0x02;
+            System.arraycopy(publicEC, 0, sendPubKeyCommand, 4, 48);
+
+            // resposta da pulseira: 10 04 01 + aleatório + pública
+            final byte[] desafio = new byte[3 + 16 + 48];
+            desafio[0] = 0x10;
+            desafio[1] = 0x04;
+            desafio[2] = 0x01;
+            System.arraycopy(aleatorio, 0, desafio, 3, 16);
+            System.arraycopy(publicPulseira, 0, desafio, 19, 48);
+
+            // handle2021Payload
+            final byte[] remotePublicEC = new byte[48];
+            final byte[] remoteRandom = new byte[16];
+            final byte[] finalSharedSessionAES = new byte[16];
+            System.arraycopy(desafio, 3, remoteRandom, 0, 16);
+            System.arraycopy(desafio, 19, remotePublicEC, 0, 48);
+            final byte[] sharedEC = ECDH_B163.ecdh_generate_shared(privPc.clone(), remotePublicEC);
+            final int encryptedSequenceNumber = (sharedEC[0] & 0xff) | ((sharedEC[1] & 0xff) << 8) | ((sharedEC[2] & 0xff) << 16) | ((sharedEC[3] & 0xff) << 24);
+            for (int i = 0; i < 16; i++) {
+                finalSharedSessionAES[i] = (byte) (sharedEC[i + 8] ^ authKey[i]);
+            }
+            final byte[] encryptedRandom1 = CryptoUtils.encryptAES(remoteRandom, authKey);
+            final byte[] encryptedRandom2 = CryptoUtils.encryptAES(remoteRandom, finalSharedSessionAES);
+            final byte[] command = new byte[33];
+            command[0] = 0x05;
+            System.arraycopy(encryptedRandom1, 0, command, 1, 16);
+            System.arraycopy(encryptedRandom2, 0, command, 17, 16);
+
+            casos.add(obj(
+                    "auth_key", hex(authKey),
+                    "priv_pc", hex(privPc),
+                    "mensagem_inicial", hex(sendPubKeyCommand),
+                    "desafio", hex(desafio),
+                    "priv_pulseira", hex(privPulseira),
+                    "resposta_desafio", hex(command),
+                    "seq_inicial", Integer.toUnsignedString(encryptedSequenceNumber),
+                    "chave_sessao", hex(finalSharedSessionAES)));
+        }
+        return lista(casos);
     }
 
     // ------------------------------------------------------------------ JSON mínimo
