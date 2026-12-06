@@ -11,3 +11,6 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+
+# saída da compilação do gerador de vetores em Java
+ferramentas/referencia-java/build/
