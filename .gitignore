@@ -1,0 +1,13 @@
+# códigos de terceiros estudados (baixar de novo com scripts/baixar-referencias.sh)
+referencias/
+
+# segredos: chave de autenticação da pulseira e afins
+.env
+*.key
+chave*.txt
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
