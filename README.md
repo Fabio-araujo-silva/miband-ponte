@@ -9,7 +9,8 @@ e mandar dados para um **app próprio rodando na pulseira**.
  faz o papel do app Zepp          usa hmBle / messaging normal
 ```
 
-> Status: **pesquisa**. Nada aqui funciona ponta a ponta ainda. Acompanhe em [docs/PROTOCOLO.md](docs/PROTOCOLO.md).
+> Status: **protocolo pronto e conferido no PC; ainda não testado na pulseira.**
+> Acompanhe em [docs/PROTOCOLO.md](docs/PROTOCOLO.md).
 
 ## Por que isso é possível
 
@@ -19,8 +20,38 @@ dele já foi documentado por gente da comunidade Gadgetbridge. A ideia é o PC f
 
 ## Estrutura
 
+- `mibandponte/`: o protocolo em Python, uma camada por módulo
+  - `ecdh_b163.py`: troca de chaves (curva B-163)
+  - `cripto.py`: AES-128-ECB e CRC32
+  - `chunks.py`: divisão em pedaços, ack e criptografia
+  - `autenticacao.py`: autenticação com a auth key (endpoint `0x0082`)
+  - `mensagens_app.py`: mensagens com apps da pulseira (endpoint `0x00a0`)
+- `tests/`: testes, incluindo vetores gerados pelo **Java original do Gadgetbridge**
+- `ferramentas/referencia-java/`: compila as classes originais do Gadgetbridge e gera os vetores
 - `docs/PROTOCOLO.md`: o que sabemos do protocolo, com fontes
 - `scripts/baixar-referencias.sh`: baixa os códigos de terceiros estudados para `referencias/` (fora do git)
+
+## Rodar os testes
+
+```sh
+python -m venv .venv
+.venv/Scripts/pip install -e ".[dev]"     # no Linux/macOS: .venv/bin/pip
+.venv/Scripts/python -m pytest
+```
+
+## Como garantimos que o porte está certo
+
+Cada camada em Python é comparada **byte a byte** com o código Java original do Gadgetbridge,
+rodando de verdade (não é cópia de valores de documentação):
+
+```sh
+sh scripts/baixar-referencias.sh
+sh ferramentas/referencia-java/gerar-vetores.sh   # precisa de JDK 17+
+```
+
+O script compila as classes originais (`ECDH_B163`, `CryptoUtils`, `Huami2021ChunkedEncoder`,
+`Huami2021ChunkedDecoder` e o `ZeppOsJsMessage` do PR #7290) sem alterá-las, roda com sementes
+fixas e grava `tests/vetores/*.json`. Os testes Python precisam reproduzir todos esses bytes.
 
 ## Créditos e licença
 
