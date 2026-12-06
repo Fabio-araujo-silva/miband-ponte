@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mibandponte"
+version = "0.0.1"
+description = "PC Windows conversando direto com a Xiaomi Smart Band 7 por Bluetooth LE"
+readme = "README.md"
+license = { text = "AGPL-3.0-or-later" }
+requires-python = ">=3.11"
+dependencies = [
+    "bleak>=3.0",
+    "cryptography>=42",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["mibandponte"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
