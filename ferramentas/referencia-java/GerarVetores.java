@@ -8,6 +8,7 @@ import java.util.Random;
 
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huami.Huami2021ChunkedDecoder;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huami.Huami2021ChunkedEncoder;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huami.zeppos.services.ZeppOsJsMessage;
 import nodomain.freeyourgadget.gadgetbridge.util.CryptoUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.ECDH_B163;
 
@@ -23,6 +24,7 @@ public class GerarVetores {
         gravar(destino.resolve("ecdh.json"), vetoresEcdh());
         gravar(destino.resolve("chunks.json"), vetoresChunks());
         gravar(destino.resolve("auth.json"), vetoresAuth());
+        gravar(destino.resolve("mensagens_app.json"), vetoresMensagensApp());
     }
 
     // ------------------------------------------------------------------ ECDH B-163
@@ -180,6 +182,38 @@ public class GerarVetores {
                     "resposta_desafio", hex(command),
                     "seq_inicial", Integer.toUnsignedString(encryptedSequenceNumber),
                     "chave_sessao", hex(finalSharedSessionAES)));
+        }
+        return lista(casos);
+    }
+
+    // ------------------------------------------------------------------ mensagens de app (0x00a0)
+
+    /** Usa o ZeppOsJsMessage do PR #7290: SHAKE da pulseira -> parse -> encodeOpenAck, e encodeMessage. */
+    static String vetoresMensagensApp() {
+        final Random rnd = new Random(1004);
+        final int[] appIds = {391257, 3266002, 1110377, 0x7fffffff, 0x80000001};
+        final List<String> casos = new ArrayList<>();
+        for (int appId : appIds) {
+            final int portaApp = 20 + rnd.nextInt(5);
+            // SHAKE como o shared/message.js da pulseira monta: corpo = [appId & 0xff]
+            final java.nio.ByteBuffer shake = java.nio.ByteBuffer.allocate(17).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            shake.put((byte) 0x01).put((byte) 0x01).putShort((short) 1).putShort((short) portaApp)
+                    .putShort((short) 0).putInt(appId).putInt(0).put((byte) appId);
+            final ZeppOsJsMessage.Frame quadro = ZeppOsJsMessage.parse(shake.array());
+
+            final byte[] corpo = new byte[rnd.nextInt(40)];
+            rnd.nextBytes(corpo);
+            casos.add(obj(
+                    "app_id", Integer.toUnsignedString(appId),
+                    "porta_app", portaApp,
+                    "shake", hex(shake.array()),
+                    "lido_tipo", quadro.type,
+                    "lido_port1", quadro.port1,
+                    "lido_app_id", Integer.toUnsignedString(quadro.appId),
+                    "lido_corpo", hex(quadro.body),
+                    "resposta_shake", hex(ZeppOsJsMessage.encodeOpenAck(quadro)),
+                    "corpo", hex(corpo),
+                    "mensagem", hex(ZeppOsJsMessage.encodeMessage(appId, portaApp, corpo))));
         }
         return lista(casos);
     }
