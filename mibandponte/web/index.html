@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ponte · Mi Band 7</title>
+<style>
+  :root {
+    --fundo: #0f1115; --cartao: #181b22; --borda: #262a33; --texto: #e7e9ee; --fraco: #8b92a1;
+    --azul: #1478ff; --verde: #22cc66; --amarelo: #f0b429; --vermelho: #ff5544;
+    --raio: 14px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fundo); color: var(--texto); font: 15px/1.45 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 18px 28px; border-bottom: 1px solid var(--borda); }
+  header h1 { margin: 0; font-size: 20px; font-weight: 650; }
+  header h1 span { color: var(--azul); }
+  .pilula { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 99px;
+            background: #20242d; font-size: 13px; color: var(--fraco); }
+  .pilula i { width: 9px; height: 9px; border-radius: 50%; background: var(--fraco); }
+  .pilula.ok i { background: var(--verde); } .pilula.aviso i { background: var(--amarelo); }
+  .pilula.erro i { background: var(--vermelho); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; padding: 22px 28px; max-width: 1200px; margin: auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .coluna { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+  section { background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--raio); padding: 18px 20px; }
+  section h2 { margin: 0 0 14px; font-size: 15px; font-weight: 650; display: flex; align-items: center; gap: 10px; }
+  section h2 small { font-weight: 400; color: var(--fraco); font-size: 13px; }
+  .linhas-estado { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; margin-bottom: 14px; }
+  .linhas-estado dt { color: var(--fraco); } .linhas-estado dd { margin: 0; }
+  button { font: inherit; border: 1px solid var(--borda); background: #222733; color: var(--texto);
+           padding: 8px 14px; border-radius: 10px; cursor: pointer; }
+  button:hover { border-color: #3a4150; } button:disabled { opacity: .45; cursor: default; }
+  button.primario { background: var(--azul); border-color: var(--azul); color: white; font-weight: 600; }
+  button.perigo { color: #ffb4aa; }
+  .botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+  input[type=text], textarea, select { width: 100%; font: inherit; color: var(--texto); background: #11141a;
+           border: 1px solid var(--borda); border-radius: 10px; padding: 9px 11px; }
+  textarea { min-height: 210px; resize: vertical; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 14px; }
+  label.campo { display: block; margin-bottom: 10px; color: var(--fraco); font-size: 13px; }
+  label.campo > input, label.campo > textarea { margin-top: 5px; }
+  .aviso-msg { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #1d2129; font-size: 14px; display: none; }
+  .aviso-msg.mostrar { display: block; } .aviso-msg.ok { color: #9ff0bd; } .aviso-msg.ruim { color: #ffc7bf; }
+  .lista-pulseiras { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .pulseira { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--borda); border-radius: 10px; }
+  .pulseira .nome { flex: 1; } .pulseira small { color: var(--fraco); font-family: ui-monospace, monospace; }
+  .pulseira.atual { border-color: var(--azul); }
+  .opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 26px; }
+  @media (max-width: 700px) { .opcoes { grid-template-columns: 1fr; } }
+  .opcoes h3 { grid-column: 1 / -1; margin: 10px 0 2px; font-size: 13px; color: var(--fraco); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .opcao { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #20242c; }
+  .opcao span small { display: block; color: var(--fraco); font-size: 12px; }
+  .opcao input[type=range] { width: 130px; }
+  .opcao output { min-width: 46px; text-align: right; color: var(--fraco); font-variant-numeric: tabular-nums; }
+  .chave { appearance: none; width: 40px; height: 22px; border-radius: 99px; background: #333a46; position: relative; cursor: pointer; flex: none; }
+  .chave::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #cfd4de; transition: left .15s; }
+  .chave:checked { background: var(--azul); } .chave:checked::after { left: 21px; background: white; }
+  .historico { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow: auto; }
+  .item { padding: 9px 11px; border: 1px solid var(--borda); border-radius: 10px; font-size: 13px; cursor: pointer; }
+  .item:hover { border-color: #3a4150; }
+  .item b { font-weight: 600; } .item .meta { color: var(--fraco); font-size: 12px; }
+  .item .corpo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #c9ced8; }
+  pre.log { margin: 0; max-height: 220px; overflow: auto; font: 12px/1.5 ui-monospace, Consolas, monospace; color: #aab1bf; white-space: pre-wrap; }
+  /* prévia da pulseira: 192 x 490 px, igual à tela */
+  .pulseira-mock { width: 212px; margin: auto; padding: 10px; border-radius: 60px; background: #050608; border: 2px solid #2b2f38; }
+  .tela { width: 192px; height: 490px; border-radius: 48px; background: #000; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+  .tela::-webkit-scrollbar { display: none; }
+  .tela .cab { text-align: center; padding-top: 30px; }
+  .tela .cab b { display: block; color: #1478ff; font-size: 34px; font-weight: 500; line-height: 44px; }
+  .tela .cab span { display: block; font-size: 18px; color: #22cc66; line-height: 28px; }
+  .tela .conteudo { padding: 26px 8px 40px; }
+  .tela .titulo { font-size: 26px; color: #fff; margin-bottom: 8px; line-height: 1.25; overflow-wrap: anywhere; }
+  .tela .l { font-size: 22px; line-height: 1.3; margin-bottom: 2px; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .tela .fim { margin-top: 12px; font-size: 16px; color: #666; }
+  details { color: var(--fraco); } details summary { cursor: pointer; color: var(--texto); }
+  details ol { padding-left: 20px; margin: 10px 0 0; } details li { margin-bottom: 6px; }
+  code { background: #232834; padding: 1px 5px; border-radius: 5px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Ponte</span> · Mi Band 7</h1>
+  <div class="pilula" id="pilula"><i></i><span id="pilula-texto">carregando…</span></div>
+</header>
+
+<main>
+  <div class="coluna">
+    <section>
+      <h2>Pulseira</h2>
+      <dl class="linhas-estado">
+        <dt>Bluetooth</dt><dd id="e-fase">—</dd>
+        <dt>App Ponte</dt><dd id="e-app">—</dd>
+        <dt>Endereço</dt><dd><code id="e-endereco">—</code></dd>
+      </dl>
+      <div class="botoes">
+        <button class="primario" id="b-conectar">Conectar</button>
+        <button class="perigo" id="b-desconectar">Desconectar</button>
+        <button id="b-procurar">Procurar pulseiras</button>
+      </div>
+      <div class="aviso-msg" id="aviso-pulseira"></div>
+      <div class="lista-pulseiras" id="lista-pulseiras"></div>
+    </section>
+
+    <section>
+      <h2>Enviar <small>Ctrl+Enter envia · cada linha vira uma linha na pulseira</small></h2>
+      <label class="campo">Título (opcional)<input type="text" id="titulo" placeholder="ex.: Cálculo I"></label>
+      <label class="campo">Conteúdo<textarea id="texto" placeholder="Escreva aqui. Com LaTeX ligado: \int_0^1 x^2\,dx = \frac{1}{3}"></textarea></label>
+      <div class="botoes" style="align-items:center">
+        <button class="primario" id="b-enviar">Enviar para a pulseira</button>
+        <label style="display:flex;align-items:center;gap:8px;color:var(--fraco)"><input type="checkbox" class="chave" id="latex"> converter LaTeX</label>
+        <span style="flex:1"></span>
+        <button id="b-exemplo">Exemplo LaTeX</button>
+        <button id="b-limpar">Limpar</button>
+      </div>
+      <div class="aviso-msg" id="aviso-envio"></div>
+    </section>
+
+    <section>
+      <h2>Configurações <small>salvas no PC; as da pulseira valem assim que o app abrir</small></h2>
+      <div class="opcoes" id="opcoes">
+        <h3>Na pulseira</h3>
+        <label class="opcao"><span>Nunca apagar a tela<small>enquanto o app estiver aberto · gasta bateria</small></span>
+          <input type="checkbox" class="chave" data-cfg="pulseira.nunca_apagar"></label>
+        <label class="opcao"><span>Tela acesa por<small>quando "nunca apagar" está desligado</small></span>
+          <input type="range" min="5" max="600" step="5" data-cfg="pulseira.tempo_tela"><output data-saida="pulseira.tempo_tela" data-sufixo=" s"></output></label>
+        <label class="opcao"><span>Mexer no brilho<small>desligado = brilho do sistema</small></span>
+          <input type="checkbox" class="chave" id="brilho-ligado"></label>
+        <label class="opcao"><span>Brilho</span>
+          <input type="range" min="0" max="100" step="5" id="brilho"><output id="brilho-saida"></output></label>
+        <label class="opcao"><span>Vibrar quando chegar mensagem</span>
+          <input type="checkbox" class="chave" data-cfg="pulseira.vibrar"></label>
+        <label class="opcao"><span>Tamanho da letra</span>
+          <input type="range" min="16" max="36" step="1" data-cfg="pulseira.tamanho_letra"><output data-saida="pulseira.tamanho_letra" data-sufixo=" px"></output></label>
+        <label class="opcao"><span>Cores alternadas nas linhas</span>
+          <input type="checkbox" class="chave" data-cfg="pulseira.cores_alternadas"></label>
+        <h3>No PC</h3>
+        <label class="opcao"><span>Conectar ao abrir o serviço</span>
+          <input type="checkbox" class="chave" data-cfg="auto_conectar"></label>
+        <label class="opcao"><span>Reconectar sozinho se cair</span>
+          <input type="checkbox" class="chave" data-cfg="reconectar"></label>
+        <label class="opcao"><span>Iniciar com o Windows<small>liga o serviço em segundo plano no login</small></span>
+          <input type="checkbox" class="chave" data-cfg="iniciar_com_windows"></label>
+      </div>
+      <div class="botoes" style="margin-top:14px">
+        <button class="primario" id="b-salvar">Salvar e aplicar</button>
+      </div>
+      <div class="aviso-msg" id="aviso-config"></div>
+    </section>
+
+    <section>
+      <h2>Histórico <small>clique para reaproveitar</small></h2>
+      <div class="historico" id="historico"><span style="color:var(--fraco)">nada enviado ainda</span></div>
+    </section>
+
+    <section>
+      <h2>Liguei o PC de novo, e agora?</h2>
+      <details open>
+        <summary>Passo a passo</summary>
+        <ol>
+          <li>Clique no atalho <b>Ponte (Mi Band)</b> da área de trabalho. Ele liga o serviço e abre esta página
+              (ou marque <b>Iniciar com o Windows</b> nas configurações para pular este passo).</li>
+          <li>Se o Bluetooth do Zepp Life estiver ligado no iPhone, ele pega a pulseira primeiro: desligue em
+              <b>Ajustes → Zepp Life → Bluetooth</b>.</li>
+          <li>O serviço conecta sozinho. Se não, clique em <b>Procurar pulseiras</b> e depois em <b>Conectar</b>.</li>
+          <li>Abra o app <b>Ponte</b> na pulseira. A última mensagem e as configurações chegam sozinhas.</li>
+        </ol>
+        <p style="margin:10px 0 0">A chave da pulseira não muda ao desligar o PC: só se a pulseira for resetada ou pareada de novo.</p>
+      </details>
+    </section>
+  </div>
+
+  <div class="coluna">
+    <section>
+      <h2>Prévia na pulseira <small>192 × 490</small></h2>
+      <div class="pulseira-mock"><div class="tela" id="tela">
+        <div class="cab"><b>Ponte</b><span id="tela-status">PC conectado</span></div>
+        <div class="conteudo" id="tela-conteudo"></div>
+      </div></div>
+    </section>
+    <section>
+      <h2>Registro</h2>
+      <pre class="log" id="log"></pre>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const EXEMPLO = String.raw`$\lim_{x \to 0} \frac{\sin x}{x} = 1$
+$\frac{d}{dx} x^n = n x^{n-1}$
+$\int_0^1 x^2\,dx = \frac{1}{3}$
+$\sum_{k=1}^{n} k = \frac{n(n+1)}{2}$
+$e^{i\pi} + 1 = 0$
+$\forall \varepsilon > 0\ \exists \delta > 0$
+$x \in \mathbb{R},\ n \in \mathbb{N}$
+$\Delta = b^2 - 4ac$
+$x = \frac{-b \pm \sqrt{\Delta}}{2a}$`
+let config = null
+let ultimoEstado = null
+
+async function api(caminho, dados) {
+  const opcoes = dados === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados) }
+  const r = await fetch(caminho, opcoes)
+  return r.json()
+}
+
+function aviso(id, texto, bom) {
+  const el = $(id)
+  el.textContent = texto
+  el.className = 'aviso-msg mostrar ' + (bom ? 'ok' : 'ruim')
+}
+
+// ------------------------------------------------------------------ estado
+const FASES = {
+  conectado: ['conectado', 'ok'], procurando: ['procurando a pulseira…', 'aviso'],
+  esperando: ['sem conexão, tentando de novo…', 'aviso'], desligado: ['desconectado', ''], erro: ['erro', 'erro'],
+}
+
+async function atualizarEstado() {
+  let e
+  try { e = await api('/estado') } catch (_) {
+    $('pilula').className = 'pilula erro'; $('pilula-texto').textContent = 'serviço parado'; return
+  }
+  ultimoEstado = e
+  const [nome, classe] = FASES[e.fase] || [e.fase, '']
+  $('e-fase').textContent = nome + (e.erro && e.fase !== 'conectado' ? ' — ' + e.erro : '')
+  $('e-app').textContent = !e.conectado ? '—' : e.app_aberto ? 'aberto' : 'fechado (abra o app Ponte na pulseira)'
+  $('e-endereco').textContent = e.endereco || '—'
+  const app = e.conectado && e.app_aberto
+  $('pilula').className = 'pilula ' + (app ? 'ok' : classe === 'ok' ? 'aviso' : classe)
+  $('pilula-texto').textContent = app ? 'pulseira e app conectados' : e.conectado ? 'pulseira conectada · app fechado' : nome
+  $('b-conectar').disabled = ['conectado', 'procurando', 'esperando'].includes(e.fase)
+  $('b-desconectar').disabled = e.fase === 'desligado'
+  $('tela-status').textContent = app ? 'PC conectado' : 'esperando o PC...'
+  $('tela-status').style.color = app ? '#22cc66' : '#999'
+  desenharHistorico(e.historico)
+}
+
+function desenharHistorico(itens) {
+  const el = $('historico')
+  if (!itens || !itens.length) return
+  el.replaceChildren(...itens.map((h) => {
+    const d = document.createElement('div')
+    d.className = 'item'
+    const meta = document.createElement('div'); meta.className = 'meta'
+    meta.textContent = h.quando.slice(11) + ' · ' + (h.entregue ? '✔ entregue (' + h.ms + ' ms)' : '… ' + (h.motivo || 'não entregue'))
+    const t = document.createElement('b'); t.textContent = h.titulo || '(sem título)'
+    const c = document.createElement('div'); c.className = 'corpo'; c.textContent = h.texto.replace(/\n/g, ' ⏎ ')
+    d.append(meta, t, c)
+    d.onclick = () => { $('titulo').value = h.titulo || ''; $('texto').value = h.texto; $('latex').checked = false; previa() }
+    return d
+  }))
+}
+
+async function atualizarLog() {
+  try {
+    const { linhas } = await api('/log')
+    const el = $('log'); const noFim = el.scrollTop + el.clientHeight >= el.scrollHeight - 8
+    el.textContent = linhas.join('\n')
+    if (noFim) el.scrollTop = el.scrollHeight
+  } catch (_) {}
+}
+
+// ------------------------------------------------------------------ pulseira
+$('b-conectar').onclick = async () => { await api('/conectar', {}); atualizarEstado() }
+$('b-desconectar').onclick = async () => {
+  await api('/desconectar', {}); aviso('aviso-pulseira', 'Pulseira liberada: o celular pode conectar nela de novo.', true); atualizarEstado()
+}
+$('b-procurar').onclick = async () => {
+  const b = $('b-procurar'); b.disabled = true; b.textContent = 'Procurando… (6 s)'
+  try {
+    const r = await api('/procurar', {})
+    if (r.erro) { aviso('aviso-pulseira', r.erro, false); return }
+    desenharPulseiras(r.pulseiras)
+  } finally { b.disabled = false; b.textContent = 'Procurar pulseiras' }
+}
+
+function desenharPulseiras(lista) {
+  const el = $('lista-pulseiras')
+  const provaveis = lista.filter((p) => p.provavel)
+  if (!provaveis.length) {
+    aviso('aviso-pulseira', ultimoEstado && ultimoEstado.conectado
+      ? 'Nenhuma outra pulseira: a sua já está conectada ao PC (conectada, ela para de se anunciar).'
+      : 'Nenhuma pulseira encontrada. Ela some quando está conectada ao celular: desligue o Bluetooth do Zepp Life no iPhone e procure de novo.', false)
+  } else {
+    $('aviso-pulseira').className = 'aviso-msg'
+  }
+  el.replaceChildren(...provaveis.map((p) => {
+    const d = document.createElement('div')
+    d.className = 'pulseira' + (ultimoEstado && p.endereco === ultimoEstado.endereco ? ' atual' : '')
+    const n = document.createElement('div'); n.className = 'nome'; n.textContent = p.nome
+    const s = document.createElement('small'); s.textContent = p.endereco + ' · ' + p.rssi + ' dBm'
+    n.append(document.createElement('br'), s)
+    const b = document.createElement('button'); b.className = 'primario'; b.textContent = 'Conectar'
+    b.onclick = async () => {
+      if (ultimoEstado && p.endereco !== ultimoEstado.endereco &&
+          !confirmarTroca()) return
+      await api('/conectar', { endereco: p.endereco }); atualizarEstado()
+    }
+    d.append(n, b)
+    return d
+  }))
+}
+
+function confirmarTroca() {
+  aviso('aviso-pulseira', 'Trocando de pulseira: lembre que a auth key do .env precisa ser desta pulseira.', true)
+  return true
+}
+
+// ------------------------------------------------------------------ envio e prévia
+let temporizadorPrevia
+async function previa() {
+  clearTimeout(temporizadorPrevia)
+  temporizadorPrevia = setTimeout(async () => {
+    let titulo = $('titulo').value, texto = $('texto').value
+    if ($('latex').checked && texto) {
+      try { ({ titulo, texto } = await api('/previa', { titulo, texto, latex: true })) } catch (_) {}
+    }
+    desenharTela(titulo, texto)
+  }, 200)
+}
+
+function desenharTela(titulo, texto) {
+  const p = (config && config.pulseira) || { tamanho_letra: 22, cores_alternadas: true }
+  const el = $('tela-conteudo'); el.replaceChildren()
+  if (!texto && !titulo) return
+  if (titulo) { const t = document.createElement('div'); t.className = 'titulo'; t.textContent = titulo; el.append(t) }
+  const linhas = (texto || '').split('\n')
+  linhas.forEach((l, i) => {
+    const d = document.createElement('div'); d.className = 'l'
+    d.style.fontSize = p.tamanho_letra + 'px'
+    d.style.color = p.cores_alternadas && i % 2 ? '#c8d8ff' : '#eeeeee'
+    d.textContent = l || ' '; el.append(d)
+  })
+  const f = document.createElement('div'); f.className = 'fim'; f.textContent = '· fim · ' + linhas.length + ' linhas ·'
+  el.append(f)
+}
+
+async function enviar() {
+  const texto = $('texto').value
+  if (!texto.trim()) { aviso('aviso-envio', 'Escreva alguma coisa primeiro.', false); return }
+  const b = $('b-enviar'); b.disabled = true; b.textContent = 'Enviando…'
+  try {
+    const r = await api('/mensagem', { texto, titulo: $('titulo').value || null, latex: $('latex').checked })
+    if (r.entregue) {
+      const [, , bytes, linhas] = r.resposta.split(':')
+      aviso('aviso-envio', `✔ Entregue em ${r.ms} ms: ${linhas} linhas, ${bytes} bytes.`, true)
+    } else aviso('aviso-envio', '… ' + (r.motivo || r.erro), false)
+  } catch (e) { aviso('aviso-envio', 'O serviço não respondeu.', false) }
+  finally { b.disabled = false; b.textContent = 'Enviar para a pulseira'; atualizarEstado() }
+}
+$('b-enviar').onclick = enviar
+$('texto').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) enviar() })
+for (const id of ['texto', 'titulo', 'latex']) $(id).addEventListener('input', previa)
+$('b-exemplo').onclick = () => { $('titulo').value = 'Fórmulas'; $('texto').value = EXEMPLO; $('latex').checked = true; previa() }
+$('b-limpar').onclick = () => { $('titulo').value = ''; $('texto').value = ''; previa() }
+
+// ------------------------------------------------------------------ configurações
+const ler = (obj, caminho) => caminho.split('.').reduce((o, k) => o[k], obj)
+function escrever(obj, caminho, valor) {
+  const ks = caminho.split('.'); const ultima = ks.pop()
+  ks.reduce((o, k) => o[k], obj)[ultima] = valor
+}
+
+function mostrarConfig() {
+  for (const el of document.querySelectorAll('[data-cfg]')) {
+    const v = ler(config, el.dataset.cfg)
+    if (el.type === 'checkbox') el.checked = v; else el.value = v
+  }
+  $('brilho-ligado').checked = config.pulseira.brilho >= 0
+  $('brilho').value = config.pulseira.brilho >= 0 ? config.pulseira.brilho : 60
+  saidas()
+}
+
+function saidas() {
+  for (const o of document.querySelectorAll('[data-saida]')) {
+    o.textContent = document.querySelector(`[data-cfg="${o.dataset.saida}"]`).value + (o.dataset.sufixo || '')
+  }
+  $('brilho').disabled = !$('brilho-ligado').checked
+  $('brilho-saida').textContent = $('brilho-ligado').checked ? $('brilho').value + '%' : 'sistema'
+  document.querySelector('[data-cfg="pulseira.tempo_tela"]').disabled =
+    document.querySelector('[data-cfg="pulseira.nunca_apagar"]').checked
+}
+$('opcoes').addEventListener('input', () => { saidas(); lerFormulario(); previa() })
+
+function lerFormulario() {
+  for (const el of document.querySelectorAll('[data-cfg]')) {
+    escrever(config, el.dataset.cfg, el.type === 'checkbox' ? el.checked : Number(el.value))
+  }
+  config.pulseira.brilho = $('brilho-ligado').checked ? Number($('brilho').value) : -1
+}
+
+$('b-salvar').onclick = async () => {
+  lerFormulario()
+  const r = await api('/config', config)
+  config = r.config; mostrarConfig()
+  aviso('aviso-config', r.aplicado_na_pulseira ? '✔ Salvo e aplicado na pulseira.'
+    : '✔ Salvo. Na pulseira vale assim que o app Ponte abrir (agora ele está fechado ou desconectado).', true)
+}
+
+// ------------------------------------------------------------------ início
+;(async () => {
+  config = await api('/config'); mostrarConfig()
+  await atualizarEstado(); atualizarLog()
+  if (ultimoEstado && ultimoEstado.ultima) {
+    $('titulo').value = ultimoEstado.ultima.titulo || ''; $('texto').value = ultimoEstado.ultima.texto
+    desenharTela(ultimoEstado.ultima.titulo, ultimoEstado.ultima.texto)
+  }
+  setInterval(atualizarEstado, 2000); setInterval(atualizarLog, 2500)
+})()
+</script>
+</body>
+</html>
