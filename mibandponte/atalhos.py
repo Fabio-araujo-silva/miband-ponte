@@ -52,6 +52,25 @@ def criar_atalho_area_de_trabalho() -> Path:
     return lnk
 
 
+PROTOCOLO = "miband-ponte"
+
+
+def registrar_protocolo() -> None:
+    """Registra miband-ponte:// para o usuário atual: o botão "Ligar o conector" do site
+    abre ferramentas/abrir.py --sem-navegador (liga o serviço sem janela)."""
+    import winreg
+
+    comando = f'"{_pythonw()}" "{RAIZ / "ferramentas" / "abrir.py"}" --sem-navegador "%1"'
+    base = rf"Software\Classes\{PROTOCOLO}"
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base) as k:
+        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "URL:miband-ponte")
+        winreg.SetValueEx(k, "URL Protocol", 0, winreg.REG_SZ, "")
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base + r"\DefaultIcon") as k:
+        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, str(ICONE))
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base + r"\shell\open\command") as k:
+        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, comando)
+
+
 def iniciar_com_windows(ligar: bool) -> None:
     """Liga/desliga o serviço no login do Windows (sem janela, sem abrir o navegador)."""
     lnk = pasta_inicializar() / f"{NOME}.lnk"
