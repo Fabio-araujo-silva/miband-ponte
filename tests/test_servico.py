@@ -70,12 +70,15 @@ def test_entrega_guarda_e_reenvia_quando_o_app_abre(tmp_path):
         assert r["entregue"] is False and "app fechado" in r["motivo"]
         assert json.loads((tmp_path / "ultima.json").read_text(encoding="utf-8"))["texto"] == "x²"
 
+        antes = len(pulseira.recebidos)
         pulseira.abrir_app()
-        await _esperar(lambda: len(pulseira.recebidos) == 2)  # reenviou sozinho
+        await _esperar(lambda: len(pulseira.recebidos) == antes + 2)  # configurações + reenvio
+        assert "config" in json.loads(pulseira.recebidos[-2])
         assert json.loads(pulseira.recebidos[-1]) == {"titulo": "t", "texto": "x²"}
 
         r = await s.mensagem("agora sim")
-        assert r["entregue"] is True and r["resposta"] == "ok:3"  # ignorou o ok antigo do reenvio
+        assert r["entregue"] is True and r["resposta"] == f"ok:{antes + 3}"  # ignorou os oks antigos
+        assert [h["texto"] for h in s.estado()["historico"]] == ["agora sim", "x²"]
         tarefa.cancel()
     asyncio.run(cenario())
 
@@ -126,3 +129,48 @@ def test_api_http(tmp_path):
 
 def test_cliente_devolve_none_sem_servico():
     assert chamar("/estado", porta=49518, timeout=2) is None
+
+
+def test_configuracoes_validadas_salvas_e_aplicadas(tmp_path):
+    async def cenario():
+        pulseira = PulseiraFalsa()
+        mudancas = []
+        s = Servico("x", b"k", fabrica_sessao=lambda: pulseira, arquivo_config=tmp_path / "config.json",
+                    ao_mudar_inicializacao=mudancas.append)
+        s.ligar()
+        await _esperar(lambda: s.conectado)
+        r = await s.mudar_config({"pulseira": {"nunca_apagar": True, "brilho": 500, "inventada": 1},
+                                  "iniciar_com_windows": True})
+        assert r["aplicado_na_pulseira"] is True
+        assert r["config"]["pulseira"]["brilho"] == 100 and "inventada" not in r["config"]["pulseira"]
+        assert json.loads(pulseira.recebidos[-1])["config"]["nunca_apagar"] is True
+        assert mudancas == [True]
+        salvo = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
+        assert salvo["pulseira"]["nunca_apagar"] is True
+        # ao reiniciar, as configurações voltam do disco
+        assert Servico("x", b"k", arquivo_config=tmp_path / "config.json").config["pulseira"]["nunca_apagar"]
+        await s.desligar()
+        assert s.fase == "desligado" and not s.conectado
+    asyncio.run(cenario())
+
+
+def test_trocar_de_pulseira_e_procurar():
+    async def cenario():
+        enderecos = []
+
+        async def procurar():
+            return [{"endereco": "AA", "nome": "Xiaomi Smart Band 7", "rssi": -50, "provavel": True}]
+
+        s = Servico("DA", b"k", procurar=procurar, espera_inicial=0.01)
+        s.fabrica_sessao = lambda: (enderecos.append(s.endereco), PulseiraFalsa())[1]
+        status, r = await s._rota("POST", "/procurar", b"")
+        assert r["pulseiras"][0]["nome"] == "Xiaomi Smart Band 7"
+        await s._rota("POST", "/conectar", json.dumps({"endereco": "AA"}).encode())
+        await _esperar(lambda: s.conectado)
+        assert enderecos == ["AA"]
+        status, previa = await s._rota("POST", "/previa", json.dumps({"texto": r"\alpha^2", "latex": True}).encode())
+        assert previa["texto"] == "α²"
+        status, pagina, tipo = await s._rota("GET", "/", b"")
+        assert tipo.startswith("text/html") and b"Ponte" in pagina
+        await s.desligar()
+    asyncio.run(cenario())
