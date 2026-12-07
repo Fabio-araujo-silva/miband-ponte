@@ -49,6 +49,7 @@ class SessaoZeppOS:
         self._com_resposta: dict[str, bool] = {}
         self._trava_escrita = asyncio.Lock()
         self.caiu = asyncio.Event()  # marcado quando a pulseira derruba a conexão
+        self._saindo = False
 
     # ------------------------------------------------------------------ ciclo de vida
 
@@ -91,6 +92,7 @@ class SessaoZeppOS:
                 "desligue o Bluetooth do celular e tente de novo."
             )
         self.caiu.clear()
+        self._saindo = False
         self.cliente = BleakClient(dispositivo, timeout=self.timeout, disconnected_callback=self._ao_cair)
         await self.cliente.connect()
         log.info("conectado (MTU %s)", self.cliente.mtu_size)
@@ -115,6 +117,7 @@ class SessaoZeppOS:
         log.info("autenticado; usando MTU %s", self.encoder.mtu)
 
     async def desconectar(self) -> None:
+        self._saindo = True
         if self.cliente is not None:
             try:
                 if self.cliente.is_connected:
@@ -124,7 +127,8 @@ class SessaoZeppOS:
         self.cliente = None
 
     def _ao_cair(self, _cliente) -> None:
-        log.info("a conexão com a pulseira caiu")
+        if not self._saindo:
+            log.info("a conexão com a pulseira caiu")
         self.caiu.set()
 
     @property
