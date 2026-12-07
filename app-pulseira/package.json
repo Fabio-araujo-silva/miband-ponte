@@ -1,0 +1,13 @@
+{
+  "name": "miband-ponte-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "App da Mi Band 7 que mostra o que o PC manda pela miband-ponte",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "build": "zeus build --target mi-band7"
+  },
+  "devDependencies": {
+    "@zeppos/zeus-cli": "^1.10.3"
+  }
+}
