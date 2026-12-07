@@ -58,7 +58,30 @@ class SessaoZeppOS:
     async def __aexit__(self, *exc) -> None:
         await self.desconectar()
 
-    async def conectar(self) -> None:
+    async def conectar(self, tentativas: int = 4) -> None:
+        """Conecta com novas tentativas: depois de uma desconexão a pulseira leva alguns
+        segundos para voltar a se anunciar, e o Windows às vezes cancela a descoberta de serviços."""
+        ultimo_erro: Exception | None = None
+        for tentativa in range(1, tentativas + 1):
+            try:
+                await self._conectar_uma_vez()
+                return
+            except ErroAutenticacao:
+                await self.desconectar()
+                raise
+            except (ErroConexao, asyncio.CancelledError, asyncio.TimeoutError, OSError) as e:
+                ultimo_erro = e
+                log.warning("tentativa %d/%d falhou: %s", tentativa, tentativas, e or type(e).__name__)
+                await self.desconectar()
+                await asyncio.sleep(3)
+            except Exception as e:  # noqa: BLE001 - erros do WinRT variam muito
+                ultimo_erro = e
+                log.warning("tentativa %d/%d falhou: %r", tentativa, tentativas, e)
+                await self.desconectar()
+                await asyncio.sleep(3)
+        raise ErroConexao(str(ultimo_erro) if ultimo_erro else "não conectou")
+
+    async def _conectar_uma_vez(self) -> None:
         log.info("procurando %s...", self.endereco)
         dispositivo = await BleakScanner.find_device_by_address(self.endereco, timeout=self.timeout)
         if dispositivo is None:
@@ -90,8 +113,12 @@ class SessaoZeppOS:
         log.info("autenticado; usando MTU %s", self.encoder.mtu)
 
     async def desconectar(self) -> None:
-        if self.cliente is not None and self.cliente.is_connected:
-            await self.cliente.disconnect()
+        if self.cliente is not None:
+            try:
+                if self.cliente.is_connected:
+                    await self.cliente.disconnect()
+            except Exception as e:  # noqa: BLE001
+                log.debug("erro ao desconectar: %r", e)
         self.cliente = None
 
     # ------------------------------------------------------------------ recepção
