@@ -1,0 +1,73 @@
+"""Manda texto do PC para o app "Ponte" na pulseira e confere que ele recebeu.
+
+    .venv/Scripts/python ferramentas/enviar.py "Olá, pulso!"
+    .venv/Scripts/python ferramentas/enviar.py "12 dias seguidos" --titulo "Ofensiva 🔥"
+    .venv/Scripts/python ferramentas/enviar.py --ficar          # cada linha digitada vira uma mensagem
+
+Se o app não estiver aberto, espera até --espera segundos você abrir ele na pulseira.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import sys
+
+from mibandponte import config
+from mibandponte.conexao import ErroAutenticacao, ErroConexao, SessaoZeppOS
+from mibandponte.ponte import APP_ID_PONTE, Ponte
+
+
+async def entregar(ponte: Ponte, texto: str, titulo: str | None) -> bool:
+    await ponte.enviar_texto(texto, titulo)
+    resposta = await ponte.esperar_resposta(timeout=6)
+    if resposta is None:
+        return False
+    print(f"✔ entregue (a pulseira respondeu {resposta.decode('utf-8', 'replace')!r})")
+    return True
+
+
+async def principal(args) -> int:
+    cfg = config.carregar()
+    try:
+        async with SessaoZeppOS(cfg.endereco, cfg.auth_key) as mb:
+            await mb.listar_servicos()
+            ponte = Ponte(mb, args.app_id)
+            await ponte.anunciar()
+
+            if args.ficar:
+                print("conectado. Abra o app Ponte na pulseira; digite mensagens (Ctrl+Z/Ctrl+D sai).")
+                loop = asyncio.get_running_loop()
+                while True:
+                    linha = await loop.run_in_executor(None, sys.stdin.readline)
+                    if not linha:
+                        return 0
+                    if linha.strip() and not await entregar(ponte, linha.strip(), args.titulo):
+                        print("… sem confirmação: o app Ponte está aberto na pulseira?")
+
+            if await entregar(ponte, args.texto, args.titulo):
+                return 0
+            print(f"… o app Ponte não está aberto. Abra ele na pulseira (esperando até {args.espera:.0f} s)")
+            if not await ponte.esperar_app(args.espera):
+                print("✘ o app não abriu a tempo")
+                return 1
+            print("✔ app aberto")
+            return 0 if await entregar(ponte, args.texto, args.titulo) else 1
+    except (ErroConexao, ErroAutenticacao) as e:
+        print(f"✘ {e}")
+        return 2
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("texto", nargs="?", default="Olá do PC!")
+    p.add_argument("--titulo")
+    p.add_argument("--ficar", action="store_true", help="fica conectado mandando cada linha digitada")
+    p.add_argument("--espera", type=float, default=120, help="segundos esperando o app abrir")
+    p.add_argument("--app-id", type=int, default=APP_ID_PONTE)
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args()
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(asctime)s %(message)s")
+    logging.getLogger("bleak").setLevel(logging.INFO)
+    sys.exit(asyncio.run(principal(args)))
