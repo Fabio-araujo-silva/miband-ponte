@@ -16,6 +16,13 @@ e mandar dados para um **app próprio rodando na pulseira**.
 
 ## Usar
 
+**Jeito fácil:** rode uma vez `.venv/Scripts/python ferramentas/criar_atalho.py` e depois use o atalho
+**Ponte (Mi Band)** da área de trabalho. Ele liga o serviço (sem janela) e abre a interface em
+<http://127.0.0.1:4950>: procurar/conectar a pulseira, mandar texto ou LaTeX com prévia da tela,
+configurações (tela sempre acesa, brilho, vibração, letra, iniciar com o Windows), histórico e registro.
+
+Pela linha de comando:
+
 ```sh
 # 1. auth key e endereço da pulseira no .env (veja docs/AUTH-KEY.md)
 # 2. desligue o Bluetooth do celular (a pulseira some enquanto está conectada nele)
@@ -50,7 +57,9 @@ dele já foi documentado por gente da comunidade Gadgetbridge. A ideia é o PC f
   - `conexao.py`: sessão Bluetooth LE com bleak (conecta, autentica, envia/recebe por endpoint)
   - `pacote_app.py` + `instalador.py`: instala `.zab` na pulseira (características `0x1531`/`0x1532`)
   - `ponte.py`: o PC como "side service" de um app (SHAKE, DATA, respostas)
-  - `servico.py`: serviço residente (reconexão, última mensagem, API em 127.0.0.1:4950)
+  - `servico.py`: serviço residente (reconexão, configurações, última mensagem, API e interface em 127.0.0.1:4950)
+  - `web/index.html`: a interface web
+  - `atalhos.py`: atalho na área de trabalho e iniciar com o Windows
   - `latex.py`: LaTeX → texto Unicode (∫, ∑, x², aₙ...) para a tela da pulseira
   - `config.py`: lê o `.env`
 - `app-pulseira/`: o app "Ponte" para a pulseira (Zepp OS 1.0, JS), que mostra o que o PC manda
