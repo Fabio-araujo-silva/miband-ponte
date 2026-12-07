@@ -16,3 +16,7 @@ venv/
 ferramentas/referencia-java/build/
 *.egg-info/
 dados/
+.vercel/
+
+.vercel
+.env*

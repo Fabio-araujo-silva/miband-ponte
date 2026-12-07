@@ -1,0 +1,6 @@
+# Só a interface vai para a Vercel; nada de .env (auth key), dados/ ou código.
+/*
+!/vercel.json
+!/mibandponte
+/mibandponte/*
+!/mibandponte/web
