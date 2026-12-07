@@ -12,7 +12,7 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--fundo); color: var(--texto); font: 15px/1.45 system-ui, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: center; gap: 14px; padding: 18px 28px; border-bottom: 1px solid var(--borda); }
+  header { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 18px 28px; border-bottom: 1px solid var(--borda); }
   header h1 { margin: 0; font-size: 20px; font-weight: 650; }
   header h1 span { color: var(--azul); }
   .pilula { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 99px;
@@ -21,7 +21,14 @@
   .pilula.ok i { background: var(--verde); } .pilula.aviso i { background: var(--amarelo); }
   .pilula.erro i { background: var(--vermelho); }
   main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; padding: 22px 28px; max-width: 1200px; margin: auto; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 600px) {
+    header { padding: 14px 16px; flex-wrap: wrap; gap: 8px; }
+    main { padding: 14px 12px; gap: 14px; }
+    section { padding: 16px 14px; }
+    .linhas-estado { grid-template-columns: 96px minmax(0, 1fr); }
+    .opcao input[type=range] { width: 100px; }
+  }
   .coluna { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
   section { background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--raio); padding: 18px 20px; }
   section h2 { margin: 0 0 14px; font-size: 15px; font-weight: 650; display: flex; align-items: center; gap: 10px; }
