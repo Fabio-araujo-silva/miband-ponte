@@ -9,8 +9,23 @@ e mandar dados para um **app próprio rodando na pulseira**.
  faz o papel do app Zepp          usa hmBle / messaging normal
 ```
 
-> Status: **protocolo pronto e conferido no PC; ainda não testado na pulseira.**
-> Acompanhe em [docs/PROTOCOLO.md](docs/PROTOCOLO.md).
+> Status (07/12/2026), testado numa Mi Band 7 real (firmware 2.2.0.1), **sem celular**:
+> ✅ conectar e autenticar pelo Windows · ✅ listar endpoints e apps · ✅ **instalar um app próprio direto do PC**
+> · ⏳ troca de mensagens PC ↔ app (falta abrir o app na pulseira para o primeiro teste).
+> Detalhes em [docs/PROTOCOLO.md](docs/PROTOCOLO.md).
+
+## Usar
+
+```sh
+# 1. auth key e endereço da pulseira no .env (veja docs/AUTH-KEY.md)
+# 2. desligue o Bluetooth do celular (a pulseira some enquanto está conectada nele)
+
+.venv/Scripts/python ferramentas/primeiro_contato.py         # conecta, autentica e lista endpoints/apps
+(cd app-pulseira && npm install && npm run build)            # compila o app "Ponte"
+.venv/Scripts/python ferramentas/instalar_app.py             # instala o .zab mais novo na pulseira
+.venv/Scripts/python ferramentas/enviar.py "oi" --titulo "PC" # manda texto para o app aberto
+.venv/Scripts/python ferramentas/enviar.py --ficar           # cada linha digitada vira mensagem
+```
 
 ## Por que isso é possível
 
@@ -25,7 +40,15 @@ dele já foi documentado por gente da comunidade Gadgetbridge. A ideia é o PC f
   - `cripto.py`: AES-128-ECB e CRC32
   - `chunks.py`: divisão em pedaços, ack e criptografia
   - `autenticacao.py`: autenticação com a auth key (endpoint `0x0082`)
+  - `servicos.py`: lista de endpoints e quais são criptografados (`0x0000`)
   - `mensagens_app.py`: mensagens com apps da pulseira (endpoint `0x00a0`)
+  - `apps.py`: lista de apps instalados (`0x00a0`, byte `0x02`)
+  - `conexao.py`: sessão Bluetooth LE com bleak (conecta, autentica, envia/recebe por endpoint)
+  - `pacote_app.py` + `instalador.py`: instala `.zab` na pulseira (características `0x1531`/`0x1532`)
+  - `ponte.py`: o PC como "side service" de um app (SHAKE, DATA, respostas)
+  - `config.py`: lê o `.env`
+- `app-pulseira/`: o app "Ponte" para a pulseira (Zepp OS 1.0, JS), que mostra o que o PC manda
+- `ferramentas/`: scripts de linha de comando (primeiro contato, instalar app, enviar)
 - `tests/`: testes, incluindo vetores gerados pelo **Java original do Gadgetbridge**
 - `ferramentas/referencia-java/`: compila as classes originais do Gadgetbridge e gera os vetores
 - `docs/PROTOCOLO.md`: o que sabemos do protocolo, com fontes
