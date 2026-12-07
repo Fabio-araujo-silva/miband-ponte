@@ -1,5 +1,14 @@
 # Uso estável no dia a dia
 
+## Depois de desligar e ligar o PC
+
+1. Clique no atalho **Ponte (Mi Band)** da área de trabalho (ou marque **Iniciar com o Windows** na
+   interface, e o serviço já sobe sozinho no login).
+2. O serviço conecta sozinho. Se não conectar, use **Procurar pulseiras** e **Conectar** na interface.
+3. Abra o app **Ponte** na pulseira: a última mensagem e as configurações chegam sozinhas.
+
+Nada disso mexe na auth key.
+
 ## As chaves podem trocar?
 
 Existem duas chaves, e nenhuma delas dá trabalho no uso normal:
@@ -20,7 +29,8 @@ aberto, com o canal com o PC vivo. Ao levantar o pulso, ele ainda está lá. Out
 
 - a última mensagem fica guardada na pulseira e aparece ao abrir o app, mesmo sem o PC;
 - o serviço do PC reenvia a última mensagem toda vez que o app abre;
-- a tela fica acesa por 120 s depois de abrir ou de chegar mensagem (mais que isso gasta bateria).
+- a tela fica acesa pelo tempo escolhido nas configurações (padrão 120 s); com **Nunca apagar a tela**
+  ligado, o app renova o tempo a cada 30 s enquanto estiver aberto (gasta bem mais bateria).
 
 ## A conexão Bluetooth cai
 
