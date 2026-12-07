@@ -11,7 +11,7 @@ e mandar dados para um **app próprio rodando na pulseira**.
 
 > Status (07/12/2026), testado numa Mi Band 7 real (firmware 2.2.0.1), **sem celular**:
 > ✅ conectar e autenticar pelo Windows · ✅ listar endpoints e apps · ✅ **instalar um app próprio direto do PC**
-> · ⏳ troca de mensagens PC ↔ app (falta abrir o app na pulseira para o primeiro teste).
+> · ✅ **mensagens PC ↔ app**: o app abriu o canal, o PC respondeu, o texto apareceu e o app devolveu `ok:1:92`.
 > Detalhes em [docs/PROTOCOLO.md](docs/PROTOCOLO.md).
 
 ## Usar
