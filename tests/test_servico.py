@@ -174,3 +174,43 @@ def test_trocar_de_pulseira_e_procurar():
         assert tipo.startswith("text/html") and b"Ponte" in pagina
         await s.desligar()
     asyncio.run(cenario())
+
+
+def test_so_o_site_e_a_pagina_local_comandam_a_pulseira():
+    import http.client
+
+    def pedir(metodo, caminho, cabecalhos, corpo=None):
+        c = http.client.HTTPConnection("127.0.0.1", 49519, timeout=5)
+        c.request(metodo, caminho, body=corpo, headers=cabecalhos)
+        r = c.getresponse()
+        return r.status, dict(r.getheaders()), r.read()
+
+    async def cenario():
+        s = Servico("x", b"k", porta=49519, fabrica_sessao=lambda: PulseiraFalsa())
+        await s.iniciar_http()
+        json_ = {"Content-Type": "application/json"}
+        corpo = json.dumps({"texto": "oi"})
+
+        # o site publicado: pré-voo com rede privada e POST com CORS
+        st, cab, _ = await asyncio.to_thread(pedir, "OPTIONS", "/mensagem", {
+            "Origin": "https://miband-fabio-araujo.vercel.app", "Access-Control-Request-Private-Network": "true"})
+        assert st == 204 and cab["Access-Control-Allow-Private-Network"] == "true"
+        st, cab, _ = await asyncio.to_thread(pedir, "POST", "/previa",
+                                             {**json_, "Origin": "https://miband-fabio-araujo.vercel.app"}, corpo)
+        assert st == 200 and cab["Access-Control-Allow-Origin"] == "https://miband-fabio-araujo.vercel.app"
+
+        # outro site qualquer aberto no navegador: recusado, mesmo sem pré-voo (no-cors / text/plain)
+        st, _, _ = await asyncio.to_thread(pedir, "POST", "/mensagem", {**json_, "Origin": "https://malvado.example"}, corpo)
+        assert st == 403
+        st, _, _ = await asyncio.to_thread(pedir, "POST", "/mensagem",
+                                           {"Content-Type": "text/plain", "Origin": "http://127.0.0.1:49519"}, corpo)
+        assert st == 403
+        # DNS rebinding: nome estranho apontando para 127.0.0.1
+        st, _, _ = await asyncio.to_thread(pedir, "GET", "/estado", {"Host": "malvado.example:49519"})
+        assert st == 403
+        # terminal (sem Origin) e a própria página local continuam funcionando
+        st, _, _ = await asyncio.to_thread(pedir, "POST", "/previa", json_, corpo)
+        assert st == 200
+        st, _, _ = await asyncio.to_thread(pedir, "POST", "/previa", {**json_, "Origin": "http://127.0.0.1:49519"}, corpo)
+        assert st == 200
+    asyncio.run(cenario())
