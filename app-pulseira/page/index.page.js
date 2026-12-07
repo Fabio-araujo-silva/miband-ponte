@@ -2,7 +2,7 @@
 //
 // Fluxo (igual ao side service oficial, mas quem atende é o PC):
 //   pulseira -> SHAKE            PC -> SHAKE (porta 1004)
-//   PC -> DATA (texto ou JSON)   pulseira -> DATA "ok:<bytes>" (confirmação)
+//   PC -> DATA (texto ou JSON)   pulseira -> DATA "ok:<n>:<bytes>:<linhas>" (confirmação)
 
 import {
   TIPO_CLOSE,
@@ -39,31 +39,43 @@ function manterTelaAcesa() {
   } catch (e) {}
 }
 
+const MARGEM = 8
+const LARGURA_TEXTO = LARGURA - 2 * MARGEM
+const TOPO_CONTEUDO = 130
+const TAMANHO_LINHA = 22
+const TAMANHO_TITULO = 26
+
+// Altura de um texto com quebra de linha. Usa o medidor do sistema quando existe;
+// senão estima pelo número de caracteres (sobra um pouco para não cortar).
+function alturaDoTexto(texto, tamanho) {
+  try {
+    if (typeof hmUI.getTextLayout === 'function') {
+      const { height } = hmUI.getTextLayout(texto || ' ', {
+        text_size: tamanho, text_width: LARGURA_TEXTO, wrapped: 1,
+      })
+      if (height > 0) return height + 4
+    }
+  } catch (e) {}
+  const porLinha = Math.max(1, Math.floor(LARGURA_TEXTO / (tamanho * 0.55)))
+  const linhas = Math.max(1, Math.ceil((texto || ' ').length / porLinha))
+  return linhas * Math.ceil(tamanho * 1.3) + 4
+}
+
 Page({
   build() {
     manterTelaAcesa()
+    hmUI.setLayerScrolling(true)
+    this.widgets = []
 
     hmUI.createWidget(hmUI.widget.TEXT, {
-      x: 0, y: 40, w: LARGURA, h: 50,
-      text: 'Ponte', text_size: 36, color: 0x1478ff,
+      x: 0, y: 30, w: LARGURA, h: 44,
+      text: 'Ponte', text_size: 34, color: 0x1478ff,
       align_h: hmUI.align.CENTER_H, align_v: hmUI.align.CENTER_V,
     })
     this.status = hmUI.createWidget(hmUI.widget.TEXT, {
-      x: 0, y: 92, w: LARGURA, h: 30,
-      text: 'esperando o PC...', text_size: 20, color: 0x999999,
+      x: 0, y: 76, w: LARGURA, h: 28,
+      text: 'esperando o PC...', text_size: 18, color: 0x999999,
       align_h: hmUI.align.CENTER_H, align_v: hmUI.align.CENTER_V,
-    })
-    this.titulo = hmUI.createWidget(hmUI.widget.TEXT, {
-      x: 8, y: 150, w: LARGURA - 16, h: 60,
-      text: '', text_size: 28, color: 0xffffff,
-      align_h: hmUI.align.CENTER_H, align_v: hmUI.align.CENTER_V,
-      text_style: hmUI.text_style.WRAP,
-    })
-    this.mensagem = hmUI.createWidget(hmUI.widget.TEXT, {
-      x: 8, y: 215, w: LARGURA - 16, h: 250,
-      text: '', text_size: 24, color: 0xdddddd,
-      align_h: hmUI.align.CENTER_H, align_v: hmUI.align.TOP,
-      text_style: hmUI.text_style.WRAP,
     })
 
     hmBle.createConnect((indice, dados, tamanho) => this.aoReceber(dados))
@@ -89,25 +101,51 @@ Page({
 
     if (!portaPC) portaPC = q.porta2
     recebidas++
-    this.mostrar(deUtf8(q.corpo))
+    const linhas = this.mostrar(deUtf8(q.corpo))
     vibrar()
     manterTelaAcesa()
-    enviar(montarQuadro(TIPO_DATA, APP_ID, portaPC, paraUtf8('ok:' + recebidas + ':' + q.corpo.length)))
+    enviar(montarQuadro(TIPO_DATA, APP_ID, portaPC,
+      paraUtf8('ok:' + recebidas + ':' + q.corpo.length + ':' + linhas)))
   },
 
-  // Aceita texto puro ou JSON {"titulo": "...", "texto": "..."}
-  mostrar(texto) {
+  limpar() {
+    for (const w of this.widgets) hmUI.deleteWidget(w)
+    this.widgets = []
+  },
+
+  texto(y, texto, tamanho, cor) {
+    const h = alturaDoTexto(texto, tamanho)
+    this.widgets.push(hmUI.createWidget(hmUI.widget.TEXT, {
+      x: MARGEM, y, w: LARGURA_TEXTO, h,
+      text: texto, text_size: tamanho, color: cor,
+      align_h: hmUI.align.LEFT, align_v: hmUI.align.TOP,
+      text_style: hmUI.text_style.WRAP,
+    }))
+    return y + h
+  },
+
+  // Aceita texto puro ou JSON {"titulo": "...", "texto": "..."}; cada \n vira uma linha
+  // e a página rola quando passa da tela. Devolve quantas linhas desenhou.
+  mostrar(mensagem) {
     let titulo = ''
-    let corpo = texto
+    let corpo = mensagem
     try {
-      const obj = JSON.parse(texto)
+      const obj = JSON.parse(mensagem)
       if (obj && typeof obj === 'object') {
         titulo = obj.titulo || ''
         corpo = obj.texto || ''
       }
     } catch (e) {}
-    this.titulo.setProperty(hmUI.prop.TEXT, titulo)
-    this.mensagem.setProperty(hmUI.prop.TEXT, corpo)
+
+    this.limpar()
+    let y = TOPO_CONTEUDO
+    if (titulo) y = this.texto(y, titulo, TAMANHO_TITULO, 0xffffff) + 8
+    const linhas = String(corpo).split('\n')
+    for (let i = 0; i < linhas.length; i++) {
+      y = this.texto(y, linhas[i] === '' ? ' ' : linhas[i], TAMANHO_LINHA, i % 2 ? 0xc8d8ff : 0xeeeeee) + 2
+    }
+    this.texto(y + 10, '· fim · ' + linhas.length + ' linhas ·', 16, 0x666666)
+    return linhas.length
   },
 
   onDestroy() {
