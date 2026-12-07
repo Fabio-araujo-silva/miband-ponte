@@ -3,6 +3,7 @@
     .venv/Scripts/python ferramentas/enviar.py "Olá, pulso!"
     .venv/Scripts/python ferramentas/enviar.py "12 dias seguidos" --titulo "Ofensiva 🔥"
     .venv/Scripts/python ferramentas/enviar.py --ficar          # cada linha digitada vira uma mensagem
+    .venv/Scripts/python ferramentas/enviar.py --arquivo exemplos/latex-20-linhas.tex --latex
 
 Se o app não estiver aberto, espera até --espera segundos você abrir ele na pulseira.
 """
@@ -16,6 +17,7 @@ import sys
 
 from mibandponte import config
 from mibandponte.conexao import ErroAutenticacao, ErroConexao, SessaoZeppOS
+from mibandponte.latex import converter
 from mibandponte.ponte import APP_ID_PONTE, Ponte
 
 
@@ -43,7 +45,8 @@ async def principal(args) -> int:
                     linha = await loop.run_in_executor(None, sys.stdin.readline)
                     if not linha:
                         return 0
-                    if linha.strip() and not await entregar(ponte, linha.strip(), args.titulo):
+                    texto = converter(linha.strip()) if args.latex else linha.strip()
+                    if texto and not await entregar(ponte, texto, args.titulo):
                         print("… sem confirmação: o app Ponte está aberto na pulseira?")
 
             if await entregar(ponte, args.texto, args.titulo):
@@ -63,11 +66,17 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("texto", nargs="?", default="Olá do PC!")
     p.add_argument("--titulo")
+    p.add_argument("--arquivo", help="manda o conteúdo deste arquivo de texto")
+    p.add_argument("--latex", action="store_true", help="converte LaTeX para símbolos Unicode antes de mandar")
     p.add_argument("--ficar", action="store_true", help="fica conectado mandando cada linha digitada")
     p.add_argument("--espera", type=float, default=120, help="segundos esperando o app abrir")
     p.add_argument("--app-id", type=int, default=APP_ID_PONTE)
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args()
+    if args.arquivo:
+        args.texto = open(args.arquivo, encoding="utf-8").read().strip()
+    if args.latex:
+        args.texto = converter(args.texto)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(asctime)s %(message)s")
     logging.getLogger("bleak").setLevel(logging.INFO)
     sys.exit(asyncio.run(principal(args)))
