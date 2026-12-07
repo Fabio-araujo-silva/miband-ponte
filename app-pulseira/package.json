@@ -5,7 +5,7 @@
   "description": "App da Mi Band 7 que mostra o que o PC manda pela miband-ponte",
   "license": "AGPL-3.0-or-later",
   "scripts": {
-    "build": "zeus build --target mi-band7",
+    "build": "node ferramentas/registrar-mi-band7.mjs && zeus build --target mi-band7",
     "test": "node --test testes/ponte.test.mjs"
   },
   "devDependencies": {
