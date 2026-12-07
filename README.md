@@ -16,6 +16,11 @@ e mandar dados para um **app próprio rodando na pulseira**.
 
 ## Usar
 
+**Pelo site:** <https://miband-fabio-araujo.vercel.app> é o mesmo painel, publicado. Ele comanda o
+conector do seu PC (`127.0.0.1:4950`), que só aceita ordens desse site e do próprio PC; se o conector
+estiver desligado, o botão **Ligar o conector** abre ele (endereço `miband-ponte://`, registrado pelo
+`criar_atalho.py`). Na primeira vez o navegador pergunta se o site pode acessar a rede local: permita.
+
 **Jeito fácil:** rode uma vez `.venv/Scripts/python ferramentas/criar_atalho.py` e depois use o atalho
 **Ponte (Mi Band)** da área de trabalho. Ele liga o serviço (sem janela) e abre a interface em
 <http://127.0.0.1:4950>: procurar/conectar a pulseira, mandar texto ou LaTeX com prévia da tela,
