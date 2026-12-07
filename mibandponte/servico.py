@@ -30,6 +30,7 @@ import collections
 import copy
 import json
 import logging
+import os
 import time
 import urllib.error
 import urllib.request
@@ -44,6 +45,14 @@ log = logging.getLogger("mibandponte")
 
 PORTA_PADRAO = 4950
 PAGINA = Path(__file__).with_name("web") / "index.html"
+SITE = "https://miband-fabio-araujo.vercel.app"
+
+
+def origens_permitidas(porta: int) -> set[str]:
+    """Quem pode comandar a pulseira pelo navegador: o site publicado e a própria página local.
+    Outras origens podem ser somadas em MIBAND_ORIGENS (separadas por vírgula)."""
+    extras = {o.strip().rstrip("/") for o in os.environ.get("MIBAND_ORIGENS", "").split(",") if o.strip()}
+    return {SITE, f"http://127.0.0.1:{porta}", f"http://localhost:{porta}"} | extras
 
 CONFIG_PADRAO = {
     "endereco": None,            # None = o do .env
@@ -325,8 +334,20 @@ class Servico:
             return 200, self.estado()
         return 404, {"erro": "rota desconhecida"}
 
+    def _barrar(self, metodo: str, cabecalhos: dict[str, str]) -> str | None:
+        """Motivo para recusar o pedido, ou None. Protege a pulseira de outros sites abertos no navegador."""
+        if cabecalhos.get("host", "").lower() not in {f"127.0.0.1:{self.porta}", f"localhost:{self.porta}"}:
+            return "host não permitido"  # evita DNS rebinding
+        origem = cabecalhos.get("origin")
+        if origem and origem.rstrip("/") not in origens_permitidas(self.porta):
+            return f"origem não permitida: {origem}"
+        if metodo == "POST" and not cabecalhos.get("content-type", "").startswith("application/json"):
+            return "POST precisa de Content-Type: application/json"
+        return None
+
     async def _atender(self, leitor: asyncio.StreamReader, escritor: asyncio.StreamWriter) -> None:
         tipo = "application/json; charset=utf-8"
+        cors = ""
         try:
             metodo, caminho, _ = (await leitor.readline()).decode("latin-1").split(" ", 2)
             cabecalhos = {}
@@ -334,16 +355,29 @@ class Servico:
                 chave, _, valor = linha.decode("latin-1").partition(":")
                 cabecalhos[chave.strip().lower()] = valor.strip()
             corpo = await leitor.readexactly(int(cabecalhos.get("content-length") or 0))
-            resultado = await self._rota(metodo, caminho.split("?")[0], corpo)
-            status, resposta = resultado[0], resultado[1]
-            if len(resultado) == 3:
-                tipo = resultado[2]
+            motivo = self._barrar(metodo, cabecalhos)
+            if motivo:
+                log.warning("pedido recusado (%s %s): %s", metodo, caminho, motivo)
+                status, resposta = 403, {"erro": motivo}
+            else:
+                if cabecalhos.get("origin"):
+                    cors = (f"Access-Control-Allow-Origin: {cabecalhos['origin']}\r\nVary: Origin\r\n"
+                            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+                            "Access-Control-Allow-Headers: Content-Type\r\n"
+                            "Access-Control-Allow-Private-Network: true\r\nAccess-Control-Max-Age: 600\r\n")
+                if metodo == "OPTIONS":  # pré-voo do navegador (CORS + acesso à rede local)
+                    status, resposta = 204, b""
+                else:
+                    resultado = await self._rota(metodo, caminho.split("?")[0], corpo)
+                    status, resposta = resultado[0], resultado[1]
+                    if len(resultado) == 3:
+                        tipo = resultado[2]
         except Exception as e:  # noqa: BLE001 - pedido ruim não derruba o serviço
             log.debug("pedido HTTP com erro: %r", e)
             status, resposta = 400, {"erro": repr(e)}
         dados = resposta if isinstance(resposta, bytes) else json.dumps(resposta, ensure_ascii=False).encode("utf-8")
         escritor.write(
-            f"HTTP/1.1 {status} X\r\nContent-Type: {tipo}\r\nCache-Control: no-store\r\n"
+            f"HTTP/1.1 {status} X\r\nContent-Type: {tipo}\r\nCache-Control: no-store\r\n{cors}"
             f"Content-Length: {len(dados)}\r\nConnection: close\r\n\r\n".encode() + dados
         )
         await escritor.drain()
