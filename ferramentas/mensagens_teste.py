@@ -2,6 +2,7 @@
 
     .venv/Scripts/python ferramentas/mensagens_teste.py [--pausa 8]
 
+Usa o serviço (ferramentas/servico.py) se ele estiver rodando; senão conecta direto.
 Abra o app Ponte na pulseira (o roteiro espera). Cada mensagem fica --pausa segundos na tela;
 a última (20 linhas de LaTeX convertidas para Unicode) fica para você rolar.
 """
@@ -15,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from mibandponte import config
+from mibandponte import config, servico
 from mibandponte.conexao import ErroAutenticacao, ErroConexao, SessaoZeppOS
 from mibandponte.latex import converter
 from mibandponte.ponte import Ponte
@@ -33,6 +34,28 @@ ROTEIRO = [
     ("Teste 4/5 · LaTeX cru", LATEX),
     ("Teste 5/5 · LaTeX → Unicode", converter(LATEX)),
 ]
+
+
+def pelo_servico(pausa: float, espera: float) -> int:
+    inicio = time.monotonic()
+    while not (servico.chamar("/estado") or {}).get("app_aberto"):
+        if time.monotonic() - inicio > espera:
+            print("✘ o app não abriu a tempo")
+            return 1
+        print("esperando o app Ponte abrir na pulseira...", flush=True)
+        time.sleep(3)
+    falhas = 0
+    for i, (titulo, texto) in enumerate(ROTEIRO):
+        r = servico.chamar("/mensagem", {"texto": texto, "titulo": titulo})
+        bytes_ = len(texto.encode())
+        if r.get("entregue"):
+            print(f"✔ {titulo}: {bytes_} bytes, {r['resposta']!r}, {r['ms']} ms", flush=True)
+        else:
+            falhas += 1
+            print(f"✘ {titulo}: {r.get('motivo')}", flush=True)
+        if i < len(ROTEIRO) - 1:
+            time.sleep(pausa)
+    return 1 if falhas else 0
 
 
 async def principal(pausa: float, espera: float) -> int:
@@ -76,4 +99,6 @@ if __name__ == "__main__":
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.WARNING, format="%(asctime)s %(message)s")
+    if servico.chamar("/estado") is not None:
+        sys.exit(pelo_servico(args.pausa, args.espera))
     sys.exit(asyncio.run(principal(args.pausa, args.espera)))

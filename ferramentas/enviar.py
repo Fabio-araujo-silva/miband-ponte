@@ -5,7 +5,9 @@
     .venv/Scripts/python ferramentas/enviar.py --ficar          # cada linha digitada vira uma mensagem
     .venv/Scripts/python ferramentas/enviar.py --arquivo exemplos/latex-20-linhas.tex --latex
 
-Se o app não estiver aberto, espera até --espera segundos você abrir ele na pulseira.
+Se o serviço (ferramentas/servico.py) estiver rodando, manda por ele: é instantâneo e, com o
+app fechado, a mensagem fica guardada e aparece quando você abrir o app. Sem o serviço, conecta
+direto e espera até --espera segundos você abrir o app.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ import asyncio
 import logging
 import sys
 
-from mibandponte import config
+from mibandponte import config, servico
 from mibandponte.conexao import ErroAutenticacao, ErroConexao, SessaoZeppOS
 from mibandponte.latex import converter
 from mibandponte.ponte import APP_ID_PONTE, Ponte
@@ -77,6 +79,14 @@ if __name__ == "__main__":
         args.texto = open(args.arquivo, encoding="utf-8").read().strip()
     if args.latex:
         args.texto = converter(args.texto)
+    if not args.ficar:
+        r = servico.chamar("/mensagem", {"texto": args.texto, "titulo": args.titulo})
+        if r is not None:
+            if r.get("entregue"):
+                print(f"✔ entregue pelo serviço ({r['resposta']!r}, {r['ms']} ms)")
+            else:
+                print(f"… {r.get('motivo') or r.get('erro')}")
+            sys.exit(0 if r.get("entregue") else 1)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(asctime)s %(message)s")
     logging.getLogger("bleak").setLevel(logging.INFO)
     sys.exit(asyncio.run(principal(args)))
