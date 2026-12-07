@@ -23,9 +23,13 @@ e mandar dados para um **app próprio rodando na pulseira**.
 .venv/Scripts/python ferramentas/primeiro_contato.py         # conecta, autentica e lista endpoints/apps
 (cd app-pulseira && npm install && npm run build)            # compila o app "Ponte"
 .venv/Scripts/python ferramentas/instalar_app.py             # instala o .zab mais novo na pulseira
-.venv/Scripts/python ferramentas/enviar.py "oi" --titulo "PC" # manda texto para o app aberto
-.venv/Scripts/python ferramentas/enviar.py --ficar           # cada linha digitada vira mensagem
+.venv/Scripts/python ferramentas/servico.py                 # fica ligado à pulseira (reconecta sozinho)
+.venv/Scripts/python ferramentas/enviar.py "oi" --titulo "PC" # manda texto (pelo serviço, se ele estiver de pé)
+.venv/Scripts/python ferramentas/enviar.py --arquivo exemplos/latex-20-linhas.tex --latex --titulo "Cálculo"
+.venv/Scripts/python ferramentas/mensagens_teste.py          # roteiro de teste: acentos, linhas longas, LaTeX
 ```
+
+Para usar todo dia sem a conexão cair nem a chave mudar, veja [docs/ESTABILIDADE.md](docs/ESTABILIDADE.md).
 
 ## Por que isso é possível
 
@@ -46,6 +50,8 @@ dele já foi documentado por gente da comunidade Gadgetbridge. A ideia é o PC f
   - `conexao.py`: sessão Bluetooth LE com bleak (conecta, autentica, envia/recebe por endpoint)
   - `pacote_app.py` + `instalador.py`: instala `.zab` na pulseira (características `0x1531`/`0x1532`)
   - `ponte.py`: o PC como "side service" de um app (SHAKE, DATA, respostas)
+  - `servico.py`: serviço residente (reconexão, última mensagem, API em 127.0.0.1:4950)
+  - `latex.py`: LaTeX → texto Unicode (∫, ∑, x², aₙ...) para a tela da pulseira
   - `config.py`: lê o `.env`
 - `app-pulseira/`: o app "Ponte" para a pulseira (Zepp OS 1.0, JS), que mostra o que o PC manda
 - `ferramentas/`: scripts de linha de comando (primeiro contato, instalar app, enviar)
