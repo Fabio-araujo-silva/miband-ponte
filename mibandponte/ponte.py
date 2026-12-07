@@ -22,8 +22,11 @@ APP_ID_PONTE = 1207262
 
 
 class Ponte:
-    def __init__(self, sessao, app_id: int = APP_ID_PONTE, porta_app: int = 20):
+    def __init__(self, sessao, app_id: int = APP_ID_PONTE, porta_app: int = 20, ao_abrir=None):
+        """``ao_abrir``: corrotina sem argumentos chamada logo depois de responder o SHAKE
+        (ex.: reenviar a última mensagem, porque o app abriu do zero)."""
         self.sessao = sessao
+        self.ao_abrir = ao_abrir
         self.app_id = app_id
         self.porta_app = porta_app
         self.app_aberto = asyncio.Event()
@@ -42,8 +45,8 @@ class Ponte:
         if quadro.tipo == msg.TIPO_SHAKE:
             log.info("app %d abriu o canal (porta %d)", self.app_id, quadro.port1)
             self.porta_app = quadro.port1
-            self._em_segundo_plano(self.sessao.enviar(msg.ENDPOINT_APPS, msg.responder_shake(quadro)))
             self.app_aberto.set()
+            self._em_segundo_plano(self._responder_abertura(quadro))
         elif quadro.tipo == msg.TIPO_DATA:
             log.debug("app -> PC: %r", quadro.corpo)
             self.app_aberto.set()
@@ -51,6 +54,12 @@ class Ponte:
         elif quadro.tipo == msg.TIPO_CLOSE:
             log.info("app %d fechou o canal", self.app_id)
             self.app_aberto.clear()
+
+    async def _responder_abertura(self, quadro) -> None:
+        # em sequência: o app só aceita DATA depois de receber o SHAKE de volta
+        await self.sessao.enviar(msg.ENDPOINT_APPS, msg.responder_shake(quadro))
+        if self.ao_abrir is not None:
+            await self.ao_abrir()
 
     def _em_segundo_plano(self, corotina) -> None:
         tarefa = asyncio.get_running_loop().create_task(corotina)

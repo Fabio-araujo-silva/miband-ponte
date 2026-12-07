@@ -79,3 +79,21 @@ def test_texto_com_titulo_vira_json():
         await p.anunciar()
         assert msg.ler(s.enviados[-1][1]).tipo == msg.TIPO_SHAKE
     rodar(cenario())
+
+
+def test_ao_abrir_roda_depois_de_responder_o_shake():
+    async def cenario():
+        s = SessaoFalsa()
+        ordem = []
+
+        async def reenviar():
+            ordem.append(msg.ler(s.enviados[-1][1]).tipo)
+            await p.enviar_texto("estado atual")
+
+        p = Ponte(s, APP, ao_abrir=reenviar)
+        s.pulseira_manda(msg.montar(1, msg.TIPO_SHAKE, 20, 0, APP, 0, bytes([APP & 0xFF])))
+        for _ in range(5):
+            await asyncio.sleep(0)
+        assert ordem == [msg.TIPO_SHAKE]
+        assert msg.ler(s.enviados[-1][1]).corpo == "estado atual".encode()
+    rodar(cenario())
