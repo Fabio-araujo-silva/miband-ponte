@@ -33,10 +33,28 @@ function vibrar() {
   } catch (e) {}
 }
 
+const TELA_ACESA_S = 120
+const CHAVE_ULTIMA = 'ponte_ultima'
+
 function manterTelaAcesa() {
   try {
-    hmSetting.setBrightScreen(600)
+    hmSetting.setBrightScreen(TELA_ACESA_S)
   } catch (e) {}
+}
+
+// Guarda a última mensagem na memória do sistema: abrir o app sem o PC ainda mostra ela.
+function guardarUltima(texto) {
+  try {
+    hmFS.SysProSetChars(CHAVE_ULTIMA, texto)
+  } catch (e) {}
+}
+
+function lerUltima() {
+  try {
+    return hmFS.SysProGetChars(CHAVE_ULTIMA) || ''
+  } catch (e) {
+    return ''
+  }
 }
 
 const MARGEM = 8
@@ -63,6 +81,10 @@ function alturaDoTexto(texto, tamanho) {
 
 Page({
   build() {
+    // Sem isto o app fecha quando a tela apaga (e o canal com o PC cai junto).
+    try {
+      hmApp.setScreenKeep(true)
+    } catch (e) {}
     manterTelaAcesa()
     hmUI.setLayerScrolling(true)
     this.widgets = []
@@ -78,8 +100,34 @@ Page({
       align_h: hmUI.align.CENTER_H, align_v: hmUI.align.CENTER_V,
     })
 
+    const ultima = lerUltima()
+    if (ultima) this.mostrar(ultima)
+
     hmBle.createConnect((indice, dados, tamanho) => this.aoReceber(dados))
     enviar(montarQuadro(TIPO_SHAKE, APP_ID, 0, new Uint8Array([APP_ID & 0xff])))
+
+    // Mostra se o Bluetooth com o PC caiu; quando volta, abre o canal de novo.
+    this.ligado = true
+    try {
+      this.vigia = timer.createTimer(3000, 3000, () => this.vigiarConexao())
+    } catch (e) {}
+  },
+
+  vigiarConexao() {
+    let ligado = true
+    try {
+      ligado = hmBle.connectStatus()
+    } catch (e) {}
+    if (ligado === this.ligado) return
+    this.ligado = ligado
+    if (!ligado) {
+      this.status.setProperty(hmUI.prop.TEXT, 'sem Bluetooth')
+      this.status.setProperty(hmUI.prop.COLOR, 0xff5544)
+    } else {
+      this.status.setProperty(hmUI.prop.TEXT, 'religando...')
+      this.status.setProperty(hmUI.prop.COLOR, 0x999999)
+      enviar(montarQuadro(TIPO_SHAKE, APP_ID, 0, new Uint8Array([APP_ID & 0xff])))
+    }
   },
 
   aoReceber(dados) {
@@ -101,7 +149,9 @@ Page({
 
     if (!portaPC) portaPC = q.porta2
     recebidas++
-    const linhas = this.mostrar(deUtf8(q.corpo))
+    const texto = deUtf8(q.corpo)
+    const linhas = this.mostrar(texto)
+    guardarUltima(texto)
     vibrar()
     manterTelaAcesa()
     enviar(montarQuadro(TIPO_DATA, APP_ID, portaPC,
@@ -149,6 +199,10 @@ Page({
   },
 
   onDestroy() {
+    try {
+      if (this.vigia) timer.stopTimer(this.vigia)
+      hmSetting.setBrightScreenCancel()
+    } catch (e) {}
     try {
       enviar(montarQuadro(TIPO_CLOSE, APP_ID, portaPC, new Uint8Array([APP_ID & 0xff])))
       hmBle.disConnect()
