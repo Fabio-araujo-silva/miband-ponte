@@ -67,8 +67,23 @@ ack de volta: [0x04][0x00][handle][0x01][count]   (escrito na característica 0x
 **Quais endpoints são criptografados:** depois da autenticação, mandar `03` no endpoint `0x0000`.
 A pulseira responde `04` + quantidade(u16) + lista de [endpoint(u16) + criptografado(u8)].
 
+## ✅ Confirmado na Mi Band 7 real (firmware 2.2.0.1, 07/12/2026)
+
+Com `ferramentas/primeiro_contato.py`, direto do Windows (bleak/WinRT), sem celular:
+
+- Características `0x0016` e `0x0017`: as duas com `notify` + `write-without-response`.
+  Os acks da pulseira para os nossos envios chegam por notificação na `0x0016` (`04 00 handle 01 contador`).
+- O Windows negocia **MTU 247** sozinho.
+- **Autenticação aceita** de primeira (`10 05 01`), exatamente como mapeado acima.
+- **42 endpoints** anunciados. Criptografados (18): `0x0001` `0x0003` `0x0008` `0x000a` `0x000c` `0x0011`
+  `0x0017` `0x0018` `0x0019` `0x001a` `0x001e` `0x001f` `0x0023` `0x0026` `0x0030` `0x0036` `0x003b` `0x0081`.
+  **`0x00a0` (apps) NÃO é criptografado.**
+- Lista de apps (`02 01 01`) responde: 24 apps de sistema, ids como `9E6CA41-1.0`.
+- Nível de API (`02 01 05`) **não responde** na Mi Band 7.
+- A pulseira manda sozinha, no endpoint `0x0001`, pedidos HTTP para o "celular" buscar (ex.: previsão do
+  tempo). É o serviço de internet do Zepp OS; ignorado por enquanto.
+
 ## A descobrir / validar
 
 - Se a Mi Band 7 (Zepp OS 1.0, FW 2.x) aceita tudo isso igual aos relógios mais novos.
-- Se o endpoint `0x00a0` dela vem marcado como criptografado ou não.
 - O mínimo de inicialização que a pulseira exige depois da autenticação antes de aceitar mensagens de app.
