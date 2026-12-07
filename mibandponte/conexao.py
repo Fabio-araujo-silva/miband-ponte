@@ -48,6 +48,7 @@ class SessaoZeppOS:
         self._ouvintes: list = []
         self._com_resposta: dict[str, bool] = {}
         self._trava_escrita = asyncio.Lock()
+        self.caiu = asyncio.Event()  # marcado quando a pulseira derruba a conexão
 
     # ------------------------------------------------------------------ ciclo de vida
 
@@ -89,7 +90,8 @@ class SessaoZeppOS:
                 "a pulseira não apareceu. Ela some enquanto está conectada ao celular: "
                 "desligue o Bluetooth do celular e tente de novo."
             )
-        self.cliente = BleakClient(dispositivo, timeout=self.timeout)
+        self.caiu.clear()
+        self.cliente = BleakClient(dispositivo, timeout=self.timeout, disconnected_callback=self._ao_cair)
         await self.cliente.connect()
         log.info("conectado (MTU %s)", self.cliente.mtu_size)
 
@@ -120,6 +122,14 @@ class SessaoZeppOS:
             except Exception as e:  # noqa: BLE001
                 log.debug("erro ao desconectar: %r", e)
         self.cliente = None
+
+    def _ao_cair(self, _cliente) -> None:
+        log.info("a conexão com a pulseira caiu")
+        self.caiu.set()
+
+    @property
+    def conectada(self) -> bool:
+        return self.cliente is not None and self.cliente.is_connected and not self.caiu.is_set()
 
     # ------------------------------------------------------------------ recepção
 
