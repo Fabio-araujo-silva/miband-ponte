@@ -1,6 +1,7 @@
 """Lançador do atalho: liga o serviço (se ainda não estiver de pé) e abre a interface no navegador.
 
 Roda com pythonw (sem janela). O registro do serviço fica em dados/servico.log.
+Com --sem-navegador (usado pelo botão "Ligar o conector" do site, via miband-ponte://) só liga o serviço.
 """
 
 from __future__ import annotations
@@ -28,4 +29,5 @@ if chamar("/estado", timeout=2) is None:
         if chamar("/estado", timeout=1) is not None:
             break
 
-webbrowser.open(f"http://127.0.0.1:{PORTA_PADRAO}/")
+if "--sem-navegador" not in sys.argv:
+    webbrowser.open(f"http://127.0.0.1:{PORTA_PADRAO}/")
